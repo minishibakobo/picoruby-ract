@@ -1,0 +1,151 @@
+module Ract
+  VERSION: String
+
+  class Error < StandardError
+  end
+
+  # Sending on a closed chan, or closing it twice
+  class Closed < Error
+  end
+
+  # A `go` block, or a message, that can not be copied
+  class IsolationError < Error
+  end
+
+  # `value` or `Ract.all` passed its timeout
+  class TimeoutError < Error
+  end
+
+  # Someone canceled the context
+  class Canceled < Error
+  end
+
+  # The context passed its timeout or its deadline
+  class DeadlineExceeded < TimeoutError
+  end
+
+  type item = Chan[untyped] | [Chan[untyped], untyped]
+
+  # Runs the block in parallel, in a Ractor, with a frozen copy of what it reads
+  def self.go: [T] () { () -> T } -> Task[T]
+  # Waits for the tasks and returns their values, in order. Raises the first error
+  def self.all: [T] (*(Task[T] | Array[Task[T]]) tasks, ?timeout: Numeric?) -> Array[T]
+  alias self.take self.all
+  def self.make: (:chan, ?Integer size) -> Chan[untyped]
+               | (:wait_group) -> WaitGroup
+  # Tells tasks when to stop. With a block, it is canceled at the end of the block, whose value comes back
+  def self.context: (?timeout: Numeric?, ?deadline: Time?, ?cause: Exception?, ?values: Hash[untyped, untyped]) -> Context
+                  | [T] (?timeout: Numeric?, ?deadline: Time?, ?cause: Exception?, ?values: Hash[untyped, untyped]) { (Context) -> T } -> T
+  # Waits for the first chan that is ready
+  def self.select: (*item items, ?after: Numeric?, ?default: bool) -> (Selected | :timeout | :default)
+                 | () { (Select) -> void } -> untyped
+  # Wraps the work of each `async def`
+  def self.context=: (^(^() -> untyped) -> ^() -> untyped wrap) -> void
+
+  # `include Ract::Async` gives a class these words
+  module Async
+    def self.included: (Module base) -> void
+
+    private
+
+    def go: [T] () { () -> T } -> Task[T]
+    alias ract go
+    # Runs the block at the end of the `go` or the `async def`, the last one first
+    def defer: () { () -> void } -> nil
+  end
+
+  module AsyncDef
+    private
+
+    # `async def name`: the method runs in a Thread, and its call returns a Task
+    def async: (Symbol name) -> Symbol
+  end
+
+  # The work that `go` or an `async def` started
+  class Task[out T]
+    # Waits for the work and returns its value, or raises its error
+    def value: (?timeout: Numeric?) -> T
+  end
+
+  # Passes values between tasks. A value sent is copied
+  class Chan[T]
+    attr_reader cap: Integer
+
+    def initialize: (?Integer size) -> void
+    # Waits until there is room, or someone to take the value
+    def <<: (T value) -> self
+    # The next value, or nil when the chan is closed and empty
+    def take: () -> T?
+    # Like take. The second is false only when the chan is closed and empty
+    def receive: () -> [T?, bool]
+    def each: () { (T) -> void } -> self
+            | () -> Enumerator[T, self]
+    def close: () -> self
+    def len: () -> Integer
+  end
+
+  # Waits for many tasks, without their values
+  class WaitGroup
+    def go: () { () -> void } -> Task[untyped]
+    def add: (?Integer amount) -> self
+    def done: () -> self
+    # Raises the first error of the tasks
+    def wait: () -> self
+  end
+
+  # The case that a select chose, for a case/in
+  class Selected < Data
+    attr_reader chan: Chan[untyped]
+    attr_reader value: untyped
+    attr_reader ok: bool
+
+    def deconstruct: () -> [Chan[untyped], untyped]
+  end
+
+  # What the block of Ract.select gets
+  class Select
+    def take: [T] (Chan[T] chan) ?{ (T value, bool ok) -> untyped } -> void
+    def put: [T] (Chan[T] chan, T value) ?{ () -> untyped } -> void
+    alias send put
+    def after: (Numeric seconds) ?{ () -> untyped } -> void
+    def default: () ?{ () -> untyped } -> void
+  end
+
+  # Tells many tasks to stop: at a time, or when someone calls cancel
+  class Context
+    # A chan that closes when the context ends
+    attr_reader done: Chan[untyped]
+
+    # One that also stops when this one does
+    def with: (?timeout: Numeric?, ?deadline: Time?, ?cause: Exception?, ?values: Hash[untyped, untyped]) -> Context
+            | [T] (?timeout: Numeric?, ?deadline: Time?, ?cause: Exception?, ?values: Hash[untyped, untyped]) { (Context) -> T } -> T
+    # One with the same values that goes on when this one stops
+    def detach: (?values: Hash[untyped, untyped], ?timeout: Numeric?, ?deadline: Time?, ?cause: Exception?) -> Context
+              | [T] (?values: Hash[untyped, untyped], ?timeout: Numeric?, ?deadline: Time?, ?cause: Exception?) { (Context) -> T } -> T
+    def cancel: (?Exception? cause) -> self
+    def canceled?: () -> bool
+    # Raises Ract::Canceled or Ract::DeadlineExceeded when the context ended
+    def check: () -> self
+    def error: () -> (Canceled | DeadlineExceeded | nil)
+    def cause: () -> Exception?
+    def deadline: () -> Time?
+    # Seconds until the deadline
+    def remaining: () -> Numeric?
+    def []: (untyped key) -> untyped
+    # As those of a chan, but they raise when the context ends
+    def take: [T] (Chan[T] chan) -> T?
+    def receive: [T] (Chan[T] chan) -> [T?, bool]
+    def each: [T] (Chan[T] chan) { (T) -> void } -> self
+            | [T] (Chan[T] chan) -> Enumerator[T, self]
+    def put: [T] (Chan[T] chan, T value) -> self
+    def sleep: (Numeric seconds) -> self
+    # Runs the block in a Thread when the context ends
+    def on_cancel: () { () -> void } -> _Hook
+  end
+
+  interface _Hook
+    # true if the block will not run
+    def stop: () -> bool
+    def wait: () -> self
+  end
+end

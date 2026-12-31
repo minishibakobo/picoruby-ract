@@ -1,0 +1,5 @@
+class Proc
+  # Whether the block reads self, one of its instance variables, or calls a method on it, itself or in a block inside.
+  # A `def` or a `class` in the block that uses its own self counts too. false for a Proc that is written in C.
+  def uses_self?: () -> bool
+end
