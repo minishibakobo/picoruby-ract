@@ -61,15 +61,15 @@ Rubyで計算を複数のコアに分けるには`Ractor`を使います。た�
 |---|---|
 | Linux（x86_64） | テストが全部通る |
 | macOS、wasm、ESP32など | 試していない |
-| mruby/c版のPicoRuby（FemtoRuby） | **未対応。** 土台の[picoruby-ractor](https://github.com/bash0C7/picoruby-ractor)が対応していないため。今後の課題です |
+| mruby/c版のPicoRuby（FemtoRuby） | **未対応。** 土台の[picoruby-ractor](https://github.com/minishibakobo/picoruby-ractor)が対応していないため。今後の課題です |
 
 ## 動かす
 
 ビルドに、Git、CRuby（3.3で確かめました）、GCCを使います（Ubuntuなら`git ruby rake gcc make`）。このリポジトリ、picoruby-ractor、PicoRubyの3つを隣に並べて、ビルドします。ractは、ビルドの途中で自動で取ってきます。
 
 ```sh
-git clone https://github.com/bash0C7/picoruby-ract
-git clone https://github.com/bash0C7/picoruby-ractor
+git clone https://github.com/minishibakobo/picoruby-ract
+git clone https://github.com/minishibakobo/picoruby-ractor
 git clone https://github.com/picoruby/picoruby
 cd picoruby
 git checkout bfe79ff14051f0820415361abd3821a69392cfed   # 動作を確かめた版
