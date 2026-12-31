@@ -1,12 +1,13 @@
 require 'ract'
-class Prices
+class Rounds
   include Ract::Async
-  def initialize(tax) = @tax = tax
-  def total(prices)
-    pieces = prices.each_slice(1_000).map { |piece| go { piece.sum { |price| with_tax(price) } } }
-    Ract.all(pieces).sum
-  end
+
+  def initialize(step) = @step = step
+  def climb(from) = [from, 2 * from].map { |n| go { up(n) + @step } }.map(&:value)
+
   private
-  def with_tax(price) = price * @tax
+
+  def up(n) = n + @step
 end
-p Prices.new(2).total((1..5_000).to_a)
+p Rounds.new(100).climb(7)
+p Rounds.new([1]).climb([2]) rescue p $!.class

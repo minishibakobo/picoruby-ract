@@ -1,154 +1,158 @@
 # picoruby-ract
 
-> **対象**: PicoRubyのプログラムで`go`とチャネルを使いたい人。このgemを直す人は[作り](docs/design.md)へ
+> **For** people who want to use `go` and channels in a PicoRuby program. To change this gem, see [how it works](docs/design.md).
 
-PicoRubyで、Goのように`go { }`と書いて、仕事を複数のコアで同時に進めるためのライブラリ（mrbgem）です。Thadeu Esteves JrさんのCRuby用のgem、[ract](https://github.com/thadeu/ract)を、そのままPicoRubyの上で動かします。
+This library (an mrbgem) lets you write `go { }` in PicoRuby, as in Go, and do several jobs at the same time on several cores. It runs [Ract](https://github.com/thadeu/ract), a gem for CRuby by Thadeu Esteves Jr, on PicoRuby as it is.
 
 ```ruby
 require 'ract'
 
-class SalesReport
+class AccessLog
   include Ract::Async
 
-  def initialize(folder) = @folder = folder
+  def initialize(folder, days)
+    @folder = folder
+    @days = days
+  end
 
-  # 12か月分を同時に集計して、月の順に受け取る
-  def by_month = Ract.all((1..12).map { |month| go { total(month) } })
+  # Reads the log of every day at the same time, and answers { day => its busiest hour }
+  def busiest_hours = Ract.all(@days.map { |day| go { [day, busiest(day)] } }).to_h
 
-  def total(month)
-    File.foreach("#{@folder}/#{month}.csv").sum do |line|
-      _item, quantity, price = line.split(',')
-      quantity.to_i * price.to_i
-    end
+  private
+
+  # Lines such as "09:41 /cart"
+  def busiest(day)
+    hours = File.foreach("#{@folder}/#{day}.log").map { |line| line.split(':').first.to_i }
+    hours.tally.max_by { |_hour, requests| requests }.first
   end
 end
 
-p SalesReport.new("sales").by_month
+p AccessLog.new("logs", %w[mon tue wed]).busiest_hours
 ```
 
-Rubyで計算を複数のコアに分けるには`Ractor`を使います。ただし`Ractor`のブロックは外側を見られないので、使う値を全部引数で渡します。`go`では、変数の`month`も、`@folder`も、自分のメソッドの`total`も、そのまま書けます。ractが、ブロックの読む物を写して渡すからです。
+In Ruby, a `Ractor` is what spreads computation over several cores. The block of a `Ractor` cannot see anything outside, so you have to pass every value it uses as an argument. With `go`, you can use the variable `day`, the instance variable `@folder` and your own method `busiest` as they are, because Ract copies what the block reads and passes it along.
 
-覚える言葉は、まず2つです。
+There are two things to learn first.
 
-| 書き方 | 使う場面 | 中身 |
-|---|---|---|
-| `go { }` | **計算する**: 集計、変換、解析 | Ractor。複数のコアで同時に進む |
-| `async def` | **待つ**: HTTPの返事、タイマー | Thread。計算は速くならないが、待ち時間が重なる |
+- **`go { }` is for computing**, such as summing up, converting and parsing. It runs in a Ractor, and several of them run at the same time on several cores.
+- **`async def` is for waiting**, such as for an HTTP response or a timer. The method runs in a Thread. It does not compute any faster, but the waits overlap.
 
-どちらもすぐに始まり、`Ract::Task`を返します。`value`で結果を待ちます。中で起きた例外は、`value`を呼んだ所で、元のクラスのまま上がります。
+Both start at once and return a `Ract::Task`, whose `value` waits for the result. An exception raised inside is raised again where you call `value`, with its original class.
 
-このプログラムは、ractを入れたCRuby 4.1でも、同じに動きます。
+The program above behaves the same on CRuby 4.1 with the ract gem installed.
 
-**試作です。** 版の付いたリリースはなく、使い方が変わることがあります。ここに書いたことは、ract 1.1.0とPicoRuby `bfe79ff`の組み合わせを、Linux（x86_64）で確かめたものです。
+**This is a prototype.** There are no versioned releases, and the way you use it may change. What this page says was checked with ract 1.1.0 and PicoRuby `bfe79ff` on Linux (x86_64).
 
-## 向いていること
+## What it is good for
 
-- **店舗別や月別のCSV、日ごとのログを、まとめて集計する。** 1つが数十ミリ秒以上かかる仕事を、いくつも同時に進める使い方です。
-- **できた物から順に使う。** 画像を何枚も変換し、終わった物から保存するような処理です。
-- **時間切れや中止がある。** 「5秒で集まった分だけで答える」のような処理を、`select`と`context`で書けます。
+- **Summing up many files at once, such as a CSV file for each shop or a log for each day.** It fits jobs that take tens of milliseconds or more each, when you have many of them.
+- **Using results as they come.** For example, you convert many images and save each one as soon as it is done.
+- **Timeouts and cancellation.** With `select` and `context` you can write things like "answer with whatever has arrived in 5 seconds".
 
-次の場合は、ほかの書き方が向きます。
+In these cases, something else fits better.
 
-| 場面 | 向く書き方 |
+| Situation | What fits |
 |---|---|
-| 1件が数ミリ秒で終わる仕事が、何千件もある | 数十ミリ秒の束にまとめてから`go`に渡す。または`Ractor`を直に使う |
-| 1つの係がずっと動いて、メッセージを受け続ける（WebSocketの接続など） | `Ractor`を直に使う。チャネルは、間に入る係を1つ通るぶん遅い |
-| APIやデータベースを待つだけ | `async def`か、PicoRubyに元からある`Task` |
+| Thousands of jobs that take a few milliseconds each | Put them into bundles of tens of milliseconds, and pass those to `go`. Or use `Ractor` directly |
+| One worker that keeps running and receives messages all the time (a WebSocket connection, for example) | Use `Ractor` directly. A channel is slower, because each message passes through one more worker in between |
+| Only waiting for an API or a database | `async def`, or the `Task` that PicoRuby already has |
 
-## 動く環境
+## Where it runs
 
-| 環境 | 確かめたこと |
+| Platform | What we checked |
 |---|---|
-| Linux（x86_64） | テストが全部通る |
-| macOS、wasm、ESP32など | 試していない |
-| mruby/c版のPicoRuby（FemtoRuby） | **未対応。** 土台の[picoruby-ractor](https://github.com/minishibakobo/picoruby-ractor)が対応していないため。今後の課題です |
+| Linux (x86_64) | All tests pass |
+| macOS, wasm, ESP32 and others | Not tried |
+| The PicoRuby that runs on mruby/c (FemtoRuby) | **Not supported**, because [picoruby-ractor](https://github.com/minishibakobo/picoruby-ractor), which this gem is built on, does not support it. This is future work |
 
-## 動かす
+## Try it
 
-ビルドに、Git、CRuby（3.3で確かめました）、GCCを使います（Ubuntuなら`git ruby rake gcc make`）。このリポジトリ、picoruby-ractor、PicoRubyの3つを隣に並べて、ビルドします。ractは、ビルドの途中で自動で取ってきます。
+You need Git, CRuby (we used 3.3) and GCC to build (on Ubuntu, `git ruby rake gcc make`). Put this repository, picoruby-ractor and PicoRuby side by side, and build. Ract is downloaded during the build.
 
 ```sh
 git clone https://github.com/minishibakobo/picoruby-ract
 git clone https://github.com/minishibakobo/picoruby-ractor
 git clone https://github.com/picoruby/picoruby
 cd picoruby
-git checkout bfe79ff14051f0820415361abd3821a69392cfed   # 動作を確かめた版
+git checkout bfe79ff14051f0820415361abd3821a69392cfed   # the version we checked
 git submodule update --init --recursive --depth 1
 MRUBY_CONFIG="$PWD/../picoruby-ract/build_config/host.rb" rake all
 build/ract/bin/picoruby ../picoruby-ract/examples/01_go.rb
 ```
 
-`[500, 1000, 1500, …, 6000]`と出れば動いています。ほかの見本は[examples/](examples)にあります。
+If it prints `[12, 13, 14, 15, 16, 17, 18]`, it works. There are more examples in [examples/](examples).
 
-## 自分のビルドに入れる
+## Add it to your own build
 
-PicoRubyは、組み込むgemをbuild configというRubyのファイルに書いてビルドします。`conf.gem`や`conf.gembox`が並んでいる所に、次の2行を足します。ractの取り寄せも、使うgemの追加や設定も、このgemが自分でします。
+PicoRuby is built with the gems that are listed in a Ruby file, the build config. Add these two lines where the `conf.gem` and `conf.gembox` lines are. This gem downloads Ract, and adds and sets up the other gems it needs, by itself.
 
 ```ruby
 conf.gem gemdir: "/path/to/picoruby-ractor/gems/picoruby-ractor"
 conf.gem gemdir: "/path/to/picoruby-ract"
 ```
 
-プログラムの先頭には`require 'ract'`と書きます。書かなければ、組み込んであっても何も起きません。`require 'ract/global'`と書くと、`include Ract::Async`なしで、どのクラスでも`go`と`async def`が使えます。
+Start your program with `require 'ract'`. Without it, nothing happens even if the gem is built in. With `require 'ract/global'`, you can use `go` and `async def` in every class, without `include Ract::Async`.
 
-ractの本体は、このリポジトリに入っていません。最初のビルドのときに、CRubyに付いてくる`gem`コマンドがRubyGemsから1.1.0を取ってきて、PicoRubyの`build/repos/`に置きます。2回目からのビルドでは取りに行きません。
+Ract itself is not in this repository. In the first build, the `gem` command that comes with CRuby gets version 1.1.0 from RubyGems, and the build keeps it in `build/repos/` of PicoRuby. Later builds use what is there and do not download it again.
 
-ビルドする機械からRubyGemsにつながらないときは、つながる機械で取って移し、その場所を`RACT`で渡します。
+If the machine that builds cannot reach RubyGems, get the gem on one that can, copy it over, and name its directory with `RACT`.
 
 ```sh
-gem fetch ract --version 1.1.0 && gem unpack ract-1.1.0.gem   # ract-1.1.0/ ができる
+gem fetch ract --version 1.1.0 && gem unpack ract-1.1.0.gem   # makes ract-1.1.0/
 RACT=/path/to/ract-1.1.0 MRUBY_CONFIG=... rake all
 ```
 
-## ほかに書けること
+## What else you can write
 
-| したいこと | 書き方 |
+| You want to | Code |
 |---|---|
-| 1つ始めて、後で受け取る | `task = Ract.go { … }`、`task.value` |
-| 全部待って、順に受け取る | `Ract.all(tasks)`、`Ract.all(tasks, timeout: 5)` |
-| 値を渡し合う | `ch = Ract.make(:chan, 10)`、`ch << 1`、`ch.take`、`ch.each { … }`、`ch.close` |
-| 結果は要らず、終わりだけ待つ | `wg = Ract.make(:wait_group)`、`wg.go { … }`、`wg.wait` |
-| 最初に来た物を選ぶ | `case Ract.select(a, b, after: 5)`、`in [^a, value]`、`in :timeout` |
-| 時間切れや中止を伝える | `Ract.context(timeout: 5) { \|ctx\| … }`、`ctx.check`、`ctx.sleep(1)` |
-| 終わりに片付ける | `go`か`async def`の中で`defer { … }` |
+| Start one job and get its result later | `task = Ract.go { … }`, `task.value` |
+| Wait for all, and get the results in order | `Ract.all(tasks)`, `Ract.all(tasks, timeout: 5)` |
+| Pass values between jobs | `ch = Ract.make(:chan, 10)`, `ch << 1`, `ch.take`, `ch.each { … }`, `ch.close` |
+| Wait for the end without the results | `wg = Ract.make(:wait_group)`, `wg.go { … }`, `wg.wait` |
+| Take whatever comes first | `case Ract.select(a, b, after: 5)`, `in [^a, value]`, `in :timeout` |
+| Tell jobs to stop, at a time or at once | `Ract.context(timeout: 5) { \|ctx\| … }`, `ctx.check`, `ctx.sleep(1)` |
+| Clean up at the end | `defer { … }` inside `go` or `async def` |
 
-書き方はCRubyのractと同じです。詳しくは[ractの文書](https://github.com/thadeu/ract/blob/main/docs/README.md)（英語）を読んでください。RailsとSidekiqの章は、PicoRubyには当てはまりません。メソッドの型は[sig/ract.rbs](sig/ract.rbs)にあります。
+You write all of this in the same way as with Ract on CRuby. For details, read the [documentation of Ract](https://github.com/thadeu/ract/blob/main/docs/README.md). Its chapters on Rails and Sidekiq do not apply to PicoRuby. The types of the methods are in [sig/ract.rbs](sig/ract.rbs).
 
-## goの中の決まり
+## The rules inside go
 
-CRubyのractと同じ決まりです。
+These are the same as for Ract on CRuby.
 
-- 届くのは、凍結した写しです。外の配列に足そうとすると`FrozenError`になります。新しい値を返してください。
-- 後で値が変わる変数は使えません（`Ract::IsolationError`）。`value = n`のように、別の変数に入れてから使います。
-- 開いたファイルやソケットは渡せません。パスを渡して、中で開きます。
-- `LIST = ["a"]`のように書き換えられる物が入った定数は読めません。`LIST = Ractor.make_shareable(["a"])`と書けば読めます。
-- `@変数`やメソッドを使うと、オブジェクトを丸ごと写します。大きな物を抱えたクラスでは、要る値だけを先に変数へ入れます。
+- What arrives is a frozen copy. Adding to an array from outside raises `FrozenError`. Return a new value instead.
+- You cannot use a variable whose value changes later (`Ract::IsolationError`). Put the value into another variable first, as in `value = n`.
+- You cannot pass an open file or a socket. Pass the path, and open the file inside.
+- You cannot read a constant that holds something that can be changed, such as `LIST = ["a"]`. Written as `LIST = Ractor.make_shareable(["a"])`, it can be read.
+- If you use an `@variable` or a method, the whole object is copied. In a class that holds something large, put only the values you need into variables first.
 
-## CRubyと違うところ
+## Differences from CRuby
 
-**`go`の中で使えない物**があります。メインでは、どれもふだんどおり使えます。条件はpicoruby-ractorとPicoRubyの作りから来ていて、例はこの版でのものです。全部ではありません。
+**Some things cannot be used inside `go`.** In the main program, all of them work as usual. The conditions come from picoruby-ractor and PicoRuby, and the examples are from this version. This is not a full list.
 
-| 条件 | 例 | 代わりに |
+| Condition | Examples | Use instead |
 |---|---|---|
-| Threadを作る | `async def`のメソッド、`ctx.on_cancel`、`Thread.new`（`Ractor::Error`） | `go`の中でさらに`go`を使う |
-| picoruby-ractorが、Ractorの中に入れていないgemを使う | `Regexp`と正規表現リテラル、`Mutex`、`Dir`（`Ractor::Error`） | `split(',')`や`index`を使う。`Dir`の一覧はメインで作って渡す |
-| メインだけが持つ物を読む | `ENV`（`Ractor::IsolationError`） | 値を変数に入れてから使う |
+| It creates a Thread | Methods with `async def`, `ctx.on_cancel`, `Thread.new` (`Ractor::Error`) | Another `go` inside the `go` |
+| It uses a gem that picoruby-ractor does not put into Ractors | `Regexp` and regular expression literals, `Mutex`, `Dir` (`Ractor::Error`) | `split(',')` or `index`. List a `Dir` in the main program and pass the list |
+| It reads something that only the main program has | `ENV` (`Ractor::IsolationError`) | Put the value into a variable first |
 
-ほかに、次の違いを確かめています。
+We also found these differences.
 
-- **メインで`go`を始めるのに、1回で約10ミリ秒かかります**（`go`の中で始めると約0.1ミリ秒。4コアの機械での目安）。何十個も始めるときは、1つの`go`の中から始めます。
-- `async def`で、コマンドの出力（`` `cmd` ``、`IO.popen`）やパイプを読むと、待ち時間が重なりません。その間、ほかのThreadも止まります。HTTP、`system`、`sleep`は重なります。
-- `trap`で受けられないシグナルがあります。例えば`TERM`は、`trap('TERM')`と書いても、来るとそのまま終わります。`INT`（Ctrl+C）は受けられます。
-- `async def`がまだ動いているうちにプログラムが終わると、`thread killed`という例外の文が標準エラー出力に出ます。終わり方は同じです。
-- `Thread.report_on_exception = false`にしても、`go`の中の例外は標準エラー出力に出ます。
-- `require 'timeout'`はPicoRubyにありません。`timeout:`の引数か`context`を使います。
-- 組み込みのメソッドが出す例外の文が違うことがあります（`Integer("ten")`など）。
-- `require 'ract'`すると、CRubyにあってPicoRubyにない`Numeric#real?`が増えます。
+- **Starting a `go` in the main program takes about 10 ms each time.** Started inside a `go`, it takes about 0.1 ms. (These are rough numbers from a machine with 4 cores.) To start dozens of them, start them inside one `go`.
+- In an `async def`, reading the output of a command (`` `cmd` ``, `IO.popen`) or a pipe does not overlap with other waits. Other Threads stop too while it reads. HTTP, `system` and `sleep` do overlap.
+- Some signals cannot be handled with `trap`. For example, `TERM` ends the program even with `trap('TERM')`. `INT` (Ctrl+C) can be handled.
+- If the program ends while an `async def` is still running, the message of an exception, `thread killed`, goes to the standard error output. The program ends in the same way.
+- Even with `Thread.report_on_exception = false`, exceptions inside a `go` are printed to the standard error output.
+- PicoRuby has no `require 'timeout'`. Use a `timeout:` argument or a `context`.
+- The messages of exceptions from built-in methods may differ (`Integer("ten")`, for example).
+- `require 'ract'` adds `Numeric#real?`, which CRuby has and PicoRuby does not.
 
-## 開発
+## Development
 
-中の作りと、ractの新しい版への上げ方は[docs/design.md](docs/design.md)にあります。
+How this gem works, and how to move to a newer version of Ract, is in [docs/design.md](docs/design.md).
 
-## ライセンス
+## License
 
-MITです。ビルドしたPicoRubyには[ract](https://github.com/thadeu/ract)が入ります。ractもMITで、著作権はThadeu Esteves Jrさんにあります。
+This repository is under the [MIT License](LICENSE).
+
+A build also contains [Ract](https://github.com/thadeu/ract), which is not in this repository. Its author is Thadeu Esteves Jr, and it is under the MIT License too. The gem that the build downloads includes its license.

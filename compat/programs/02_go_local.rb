@@ -1,6 +1,5 @@
 require 'ract'
-names = ['ana']
-task = Ract.go { names.size }
-names << 'bia'
-p task.value, names.size
-p Ract.go { names.frozen? }.value
+queue = [4, 5]
+count = Ract.go { [queue.frozen?, queue.sum] }
+queue.push(6)
+p count.value, queue, queue.frozen?

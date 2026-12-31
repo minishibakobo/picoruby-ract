@@ -2,7 +2,7 @@ require_relative 'ract_gem'
 
 MRuby::Gem::Specification.new('picoruby-ract') do |spec|
   spec.license = 'MIT'
-  spec.authors = ['Thadeu Esteves Jr', 'bash0C7']
+  spec.author  = 'bash0C7'
   spec.summary = 'Go in Ruby: Ract on the Ractors of picoruby-ractor'
 
   unless build.gems.any? { |g| g.name == 'picoruby-ractor' }
@@ -30,11 +30,10 @@ MRuby::Gem::Specification.new('picoruby-ract') do |spec|
     end
   end
 
-  # Ract's own files, in the order in which ract.rb requires them. A file of the same name in mrblib/ goes in place of one.
+  # Ract's own files as they are, in the order in which ract.rb requires them, between what they need and what opens them
   ract = RactGem.lib(build.gem_clone_dir)
   names = File.read("#{ract}/ract.rb").scan(/^require '(ract\/[^']+)'$/).flatten << 'ract'
-  files = names.map { |name| ["#{dir}/mrblib/#{name}.rb", "#{ract}/#{name}.rb"].find { |file| File.exist?(file) } }
-  spec.rbfiles = (Dir["#{dir}/mrblib/**/*.rb"].sort - files) + files
+  spec.rbfiles = [*Dir["#{dir}/mrblib/before/*.rb"].sort, *names.map { |name| "#{ract}/#{name}.rb" }, *Dir["#{dir}/mrblib/after/*.rb"].sort]
   # `require 'ract'` puts them all in at once, so each `require` in them has nothing left to do
   spec.lazy_init = true
   spec.require_name = 'ract'

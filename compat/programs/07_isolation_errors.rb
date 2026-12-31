@@ -1,10 +1,13 @@
 require 'ract'
-io = File.open('/dev/null')
-begin; Ract.go { io.gets }; rescue Ract::IsolationError => e; p e.class; end
-i = 0
-i += 1
-begin; Ract.go { i }; p :no_error; rescue Ract::IsolationError => e; p e.class; end
-i += 1
-begin; Ract.go; rescue ArgumentError => e; p e.message; end
-list = [3, 1, 2]
-begin; Ract.go { list.sort! }.value; rescue FrozenError => e; p e.class; end
+def said = p((yield rescue [$!.class, $!.message]))
+def kind = p((yield rescue $!.class))
+null = File.open('/dev/null')
+kind { Ract.go { null.read } }
+turn = 0
+turn += 1
+said { Ract.go { turn } }
+said { Ract.go }
+kind { Ract.go { inner = 0; inner += 1; Ract.go { inner }.value }.value }
+kind { Ract.go { inner = 0; inner += 1; begin; Ract.go { inner }; rescue Ract::IsolationError => e; raise IOError, e.message; end }.value }
+fixed = %w[b a]
+kind { Ract.go { fixed << 'c' }.value }

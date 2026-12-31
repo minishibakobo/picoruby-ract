@@ -1,16 +1,15 @@
 require 'ract'
-class Shipping
+class Kettle
   include Ract::Async
-  TIMES = { 'correios' => 0.03, 'jadlog' => 0.02, 'loggi' => 0.01 }.freeze
-  def quotes = Ract.all(TIMES.keys.map { |carrier| quote(carrier) })
-  async def quote(carrier)
-    sleep TIMES[carrier]
-    "#{carrier}: ok"
+
+  async def boil(seconds, cups: 1)
+    sleep seconds
+    "#{cups} after #{seconds}"
   end
-  async def self.make(a, b: 2) = [a, b]
-  private async def secret = 1
+  async def self.brand = :none
+  private async def descale = :done
 end
-puts Shipping.new.quotes
-p Shipping.make(1, b: 3).value
-p Shipping.new.quote('loggi')
-begin; Shipping.new.secret; rescue NoMethodError => e; p e.class; end
+kettle = Kettle.new
+p Ract.all(kettle.boil(0.03, cups: 2), kettle.boil(0.01))
+p Kettle.brand.value, kettle.boil(0)
+p((kettle.descale rescue $!.class))

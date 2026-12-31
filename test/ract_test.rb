@@ -78,6 +78,26 @@ class RactTest < Picotest::Test
     assert_equal [6, 6, 4, Ract::DeadlineExceeded], inner.value
   end
 
+  # Inside a `go` there is no Regexp to read an error with
+  def test_the_same_errors_inside_a_go
+    outside = error_of { n = 1; n += 1; Ract.go { n } }
+    inside = Ract.go do
+      n = 1
+      n += 1
+      Ract.go { n }
+    rescue Ract::IsolationError => e
+      [e.class, e.message]
+    end
+    assert_equal outside, inside.value
+    inside = Ract.go do
+      files = [proc { 1 }]
+      Ract.go { files }
+    rescue Ract::IsolationError => e
+      e.message
+    end
+    assert_true inside.value.start_with?('go: cannot copy `files` into the block: ')
+  end
+
   def test_no_thread_inside_a_go
     error = error_of { Ract.go { Report.new(2).later(1) }.value }
     assert_equal Ractor::Error, error[0]

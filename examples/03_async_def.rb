@@ -1,19 +1,19 @@
-# 待つ仕事を、重ねて待つ
+# Three waits at the same time: together they take as long as one
 require 'ract'
 
-class Shipping
+class Weather
   include Ract::Async
 
-  PRICES = { 'north' => 900, 'south' => 750, 'west' => 820 }
+  STATIONS = { 'harbor' => 14, 'airport' => 11, 'summit' => 3 }
 
-  def cheapest = Ract.all(PRICES.keys.map { |company| quote(company) }).min_by(&:last)
+  def coldest = Ract.all(STATIONS.keys.map { |name| ask(name) }).min_by(&:last)
 
-  async def quote(company)
-    sleep 0.2   # 問い合わせの代わり
-    [company, PRICES[company]]
+  async def ask(name)
+    sleep 0.2   # in place of a request
+    [name, STATIONS[name]]
   end
 end
 
 started = Time.now
-p Shipping.new.cheapest             # => ["south", 750]
-p((Time.now - started) < 0.5)      # => true。3件で0.6秒ではなく、約0.2秒
+p Weather.new.coldest            # => ["summit", 3]
+p((Time.now - started) < 0.5)    # => true: about 0.2 seconds, not 0.6

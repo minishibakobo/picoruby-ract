@@ -1,79 +1,82 @@
-# picoruby-ractの作り
+# How picoruby-ract works
 
-> **対象**: このgemを直す人。使うだけなら[README](../README.md)で足ります
+> **For** people who change this gem. If you only use it, the [README](../README.md) is enough
 
-書いてあるのは、このページと同じコミットのコードと、ract 1.1.0、PicoRuby `bfe79ff`のことです。どれかが変われば変わります。
+This page describes the code of the commit that it is in, with ract 1.1.0 and PicoRuby `bfe79ff`. It changes when any of them changes.
 
-## 部品
+## The parts
 
 ```
-使う人のプログラム
-  picoruby-ract            require 'ract' で入る
-    （ractのgem）            本体。ビルドのときに取ってくる。1文字も変えない
-    mrblib/ract/isolate.rb   本体の同じ名前のファイルに代わる物
-    mrblib/ract/thread.rb    Ractorの中のThreadとMutexの代わり
-    mrblib/numeric.rb        PicoRubyにない Numeric#real?
-  picoruby-ract-global     require 'ract/global' で入る（gems/）
-  picoruby-proc-self       Proc#uses_self?（gems/）。ractを知らない、独立したgem
-picoruby-ractor            Ractor。ractのための物は何も入れない
+Your program
+  picoruby-ract              comes in with require 'ract'
+    (the ract gem)             Ract itself, downloaded by the build, not a character changed
+    mrblib/before/numeric.rb   Numeric#real?, which PicoRuby does not have
+    mrblib/before/thread.rb    what stands in for Thread and Mutex inside a Ractor
+    mrblib/after/isolate.rb    does three things of Ract's Isolate in another way
+  picoruby-ract-global       comes in with require 'ract/global' (gems/)
+    (the ract gem)             its ract/global.rb
+  picoruby-proc-self         Proc#uses_self? (gems/). A gem of its own that knows nothing of Ract
+picoruby-ractor              Ractor. It has nothing that is only there for Ract
 ```
 
-ractは、`Ractor.new`、`Ractor::Port`、`Ractor.shareable_proc`、`Ractor.make_shareable`など、CRuby 4.1のRactorの言葉だけでほとんどが書かれています。picoruby-ractorに同じ言葉があるので、本体の多くはそのまま動きます。このgemが持つのは、Ractorの言葉の外にある物だけです。
+Ract is written almost entirely with what the Ractors of CRuby 4.1 offer: `Ractor.new`, `Ractor::Port`, `Ractor.shareable_proc`, `Ractor.make_shareable` and so on. picoruby-ractor offers the same, so most of Ract runs as it is. This gem has only what lies outside of that.
 
-## 守っていること
+## What we hold to
 
-1. **ractの本体は持たず、変えない。** 直したい所があれば、同じ名前のファイルを`mrblib/ract/`に置きます。`mrbgem.rake`が、`ract.rb`の`require`の順にファイルを並べ、`mrblib/`に同じ名前があればそちらを入れます。後から上書きする書き方はしません。
-2. **使わないプログラムに影響しない。** `lazy_init`にしてあり、`require 'ract'`するまで何も初期化しません。外のクラスに足すのは`Numeric#real?`だけで、PicoRubyに入れば何もしません。
-3. **使う人の書き方はCRubyのractと同じにする。** 違いが残る所はREADMEに書きます。
-4. **使う側の設定は2行のまま保つ。** 要るgemは`mrbgem.rake`の依存に書き、ractは自分で取ってきます。
+1. **We do not keep Ract here, and we do not change it.** `mrbgem.rake` reads the order of the files from `ract.rb`, and compiles them as they are between `mrblib/before/` and `mrblib/after/`. What has to be different on PicoRuby is written here from scratch, in a module that goes in front of Ract's.
+2. **Programs that do not use Ract are not affected.** The gem has `lazy_init`, so nothing is initialized before `require 'ract'`. The only thing added to a class outside of Ract is `Numeric#real?`, and once PicoRuby has it, we add nothing.
+3. **You write the same code as for Ract on CRuby.** The README lists the differences that are left.
+4. **Two lines in the build config are all a user needs.** The gems it needs are dependencies in `mrbgem.rake`, and it downloads Ract by itself.
 
-## それぞれの理由
+## The reasons for each part
 
-**ractを`gem fetch`で取る理由。** ractのgemはCRuby 4.1以上のための物で、`gem install`やBundlerは、ビルドに使う古いCRubyでは断ります。`gem fetch`は、版の条件を見ずにgemのファイルだけを取ります（RubyGems 3.5で確かめました）。`ract_gem.rb`が、版とSHA256を決めておき、違えば止まります。中身を出し終えてから名前を付けるので、途中で止めたビルドの書きかけは使われません。置き場は、PicoRubyがほかのgemを取ってきて置くのと同じ`build/repos/ビルドの名前/`で、`rake clean`では消えず、`rake deep_clean`で消えます。
+**Why Ract comes with `gem fetch`.** The gem is for CRuby 4.1 or later, so `gem install` and Bundler refuse it on the older CRuby that runs the build. `gem fetch` gets just the file of the gem and does not look at that condition (checked with RubyGems 3.5). `ract_gem.rb` fixes the version and the SHA256, and stops if they do not match. The directory gets its name only after everything has been unpacked, so what an interrupted build leaves is never used. It is `build/repos/NAME_OF_THE_BUILD/`, where PicoRuby keeps the other gems that it downloads. `rake clean` leaves it there, and `rake deep_clean` deletes it.
 
-ファイルの一覧と順番は`ract.rb`から読むので、`mrbgem.rake`を読む時点で本体が要ります。取るのは最初の1回だけです。
+The files and their order are read from `ract.rb`, so Ract has to be there when `mrbgem.rake` is read. It is downloaded only the first time.
 
-**Isolateを置き換える理由。** `go`のブロックに、変数と`self`の写しを渡す所です。元のファイルは、ブロックが`self`を使うかを`RubyVM::InstructionSequence`の命令列から調べ、エラー文を正規表現で読みます。1つ目はCRubyにしかなく、2つ目はRactorの中で使えません。そこで、`Proc#uses_self?`と、文字列のメソッドに替えました。ほかの流れは元と同じです。
+**What is different about Isolate.** This is the part of Ract that gives a `go` block copies of its variables and of `self`. Three things in it work only on CRuby. `mrblib/after/isolate.rb` does those and leaves the rest to Ract with `super`.
 
-`swap`は、変数の中身を少しの間だけ写しに入れ替えます。その間にほかのThreadが読むと写しが見えるので、`without_others`が自分の`Task`の優先度を上げて、交代を止めます。`Thread#priority=`を使わないのは、メインのThreadでは`Task`に伝わらないからです。優先度を戻しただけではほかの`Task`に順番が回らないので、最後に`Thread.pass`を呼びます。
+- Ract looks at CRuby's compiled code (`RubyVM::InstructionSequence`) to see whether a block uses `self`. Here `Proc#uses_self?` answers that.
+- For a short time, Ract replaces the contents of variables with the copies. Another Thread that reads them then would see a copy, so Ract raises the priority of its own Thread. On PicoRuby, the priority of the main Thread does not reach its `Task`, so we raise that of the `Task`. Putting the priority back does not give the other `Task`s a turn, so we call `Thread.pass` at the end.
+- Ract reads the messages of errors with regular expressions, which do not work inside a Ractor. There we read them with the methods of String. What Ract says about a variable that changes is asked of Ract once, in the main Ractor, so that the words are the same in both places.
 
-**ThreadとMutexの代わりがある理由。** ractは、`defer`の置き場などに`Thread.current[]`を使い、`Ract::Task`は鍵を1つ持ちます。picoruby-ractorのRactorの中には、どちらもありません。`Ract::Thread`と`Ract::Mutex`を置くと、`module Ract`の中に書かれたコードは、外の同じ名前より先にこちらを見つけます。メインでは本物を渡します。`private_constant`なので、使う人のコードからは見えません。
+**Why there are stand-ins for Thread and Mutex.** Ract uses `Thread.current[]` for `defer` and other things, and each `Ract::Task` has a lock. Inside a Ractor of picoruby-ractor there is neither. With `Ract::Thread` and `Ract::Mutex`, code inside `module Ract` finds these before the ones outside with the same names. In the main Ractor they hand out the real ones. They are `private_constant`, so programs do not see them.
 
-**`Proc#uses_self?`が別のgemである理由。** バイトコードを読むCが要り、ractと関係なく使えるからです。命令を足したり変えたりしたmrubyに上げたら、`self`に触る命令の一覧（`uses_self.c`の`switch`）を見直します。
+**Why `Proc#uses_self?` is a gem of its own.** It needs C code that reads bytecode, and it is useful without Ract. When you move to an mruby with new or changed instructions, check the list of instructions that touch `self` (the `switch` in `uses_self.c`).
 
-**`ract/global`が別のgemである理由。** PicoRubyのgemは、中のRubyが一度に全部入ります。`Object`への`include`は`require 'ract/global'`まで待つ必要があるので、分けました。中身は本体の`ract/global.rb`と同じ2行です。
+**Why `ract/global` is a gem of its own.** The Ruby code of a gem in PicoRuby all comes in at once. The `include` into `Object` has to wait for `require 'ract/global'`, so it is separate.
 
-**`ractor_safe?`を外から付ける理由。** ractはRactorの中でも`Binding`、ファイナライザ、`ObjectSpace::WeakKeyMap`を使います。picoruby-ractorは、確かめたgemだけをRactorの中に入れます。`mrbgem.rake`の`build_settings`で印を付けている4つは、書き換わる`static`変数がないことをソースで確かめました。PicoRubyを上げたら確かめ直します。picoruby-ractorの`safe_gems`に入れば、この印は要りません。
+**Why `ractor_safe?` is set from outside.** Ract also uses `Binding`, finalizers and `ObjectSpace::WeakKeyMap` inside Ractors. picoruby-ractor puts only gems that were checked into Ractors. For the four gems that `build_settings` in `mrbgem.rake` marks, we checked in the source that they have no `static` variables that change. Check again when you move to another PicoRuby. Once they are in `safe_gems` of picoruby-ractor, these marks are not needed.
 
-## 直した後
+## After a change
 
-picoruby-ractorとPicoRubyを隣に置いて、このリポジトリの中で動かします。
+Put picoruby-ractor and PicoRuby next to this repository, and run these inside it.
 
 ```sh
-rake test                                  # 変わった所をビルドし、テストする
-rake compat CRUBY=/path/to/ruby-4.1        # 同じプログラムをCRubyでも動かし、出力を比べる
-rake asan                                  # Cを変えた後
+rake test                                  # builds what changed, and runs the tests
+rake compat CRUBY=/path/to/ruby-4.1        # runs the same programs on CRuby and compares the output
+rake asan                                  # after a change to C code
 ```
 
-`rake compat`に`RACT=/path/to/ract`（ractの作業ツリー）を足すと、ractの文書にある出力つきの例も動かします。この版では、53本中5本が違います。原因は次のとおりです。
+With `RACT=/path/to/ract` (a working tree of Ract), `rake compat` also runs the examples in Ract's documents that show their output. In this version, 5 of 53 programs differ, for these reasons.
 
-| 例 | 原因 |
+| Example | Reason |
 |---|---|
-| `README.md:16` | このビルドに`mruby-bigint`がない。PicoRubyの`build_config/default.rb`では同じになる |
-| `chans.md:118` | `timeout`ライブラリがない |
-| `contexts.md:145` | パイプを読む間、ほかのThreadも止まる |
-| `contexts.md:168` | `trap('TERM')`が効かない（PicoRubyの側） |
-| `errors.md:13` | `Integer("ten")`の例外の文が違う |
+| `README.md:16` | This build does not have `mruby-bigint`. With `build_config/default.rb` of PicoRuby it is the same |
+| `chans.md:118` | There is no `timeout` library |
+| `contexts.md:145` | Other Threads stop too while a pipe is read |
+| `contexts.md:168` | `trap('TERM')` has no effect (in PicoRuby) |
+| `errors.md:13` | The message of the exception from `Integer("ten")` differs |
 
-## ractの新しい版に上げる
+## Moving to a newer version of Ract
 
-1. `gem fetch ract --version 新しい版`で取り、`gem unpack`で中身を出す。
-2. 今の版と`diff -r`で比べる。`lib/ract/isolate.rb`の変更は`mrblib/ract/isolate.rb`に写す。`lib/ract/global.rb`の変更は`gems/picoruby-ract-global`に写す。
-3. `Thread`、`Mutex`、`RubyVM`、正規表現を使う所が増えていないかを探す。
+1. Get it with `gem fetch ract --version NEW_VERSION`, and unpack it with `gem unpack`.
+2. Compare it with the present version with `diff -r`. If `lib/ract/isolate.rb` changed, see whether the methods that `mrblib/after/isolate.rb` stands in front of (`call`, `swap` and `blocked_by`) and those that it calls (`capture` and `copy`) are still there and do the same.
+3. Look for new uses of `Thread`, `Mutex`, `RubyVM` and regular expressions.
 
    ```sh
-   grep -rnE 'Thread|Mutex|RubyVM|=~|match|\[/' ract-新しい版/lib
+   grep -rnE 'Thread|Mutex|RubyVM|=~|match|\[/' ract-NEW_VERSION/lib
    ```
 
-4. `ract_gem.rb`の`VERSION`と`SHA256`を替える。SHA256は`sha256sum ract-新しい版.gem`で出し、ractのGitHubのリリースにある同じ名前のファイルとも一致することを確かめる。
-5. `rake test`と`rake compat`を流す。文書にある版の番号と、`sig/ract.rbs`を直す。
+4. Change `VERSION` and `SHA256` in `ract_gem.rb`. Get the SHA256 with `sha256sum ract-NEW_VERSION.gem`, and check that the file of the same name in the releases of Ract on GitHub has the same one.
+5. Run `rake test` and `rake compat`. Update the version numbers in the documents, and `sig/ract.rbs`.

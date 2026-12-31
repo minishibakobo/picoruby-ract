@@ -1,12 +1,12 @@
-# 3つの係で仕事を分け、できた物から受け取る。時間切れになったら、そこでやめる
+# Three workers share the jobs, and each answer is used as soon as it is there. After 5 seconds without one it gives up
 require 'ract'
 
-jobs = Ract.make(:chan, 10)
-results = Ract.make(:chan, 10)
+jobs = Ract.make(:chan, 8)
+answers = Ract.make(:chan, 8)
 
 3.times do
   Ract.go do
-    jobs.each { |word| results << [word, word.reverse] }   # jobsが閉じて空になると終わる
+    jobs.each { |word| answers << [word, word.reverse] }   # ends when jobs is closed and empty
   end
 end
 
@@ -16,8 +16,8 @@ jobs.close
 
 found = {}
 until found.size == words.size
-  case Ract.select(results, after: 5)
-  in [^results, [word, reversed]] then found[word] = reversed
+  case Ract.select(answers, after: 5)
+  in [^answers, [word, reversed]] then found[word] = reversed
   in :timeout                     then break
   end
 end
