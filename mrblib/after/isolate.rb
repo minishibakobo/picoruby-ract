@@ -1,5 +1,5 @@
 # Ract's Isolate copies what a `go` block reads. Three things in it are CRuby's alone, and only they are done here:
-#   - the compiler of CRuby tells whether the block uses self: here Proc#uses_self? does
+#   - the compiler of CRuby tells whether the block uses self: here ProcSelf.used_by? does
 #   - Thread#priority= keeps the other threads away: here they are Tasks, and that of the main Thread does not follow it
 #   - it reads errors with a Regexp, which picoruby-ractor has in the main Ractor only
 module Ract
@@ -11,7 +11,7 @@ module Ract
       if Ractor.shareable?(receiver)
         capture(block, receiver)
       else
-        capture(block, block.uses_self? ? copy(receiver, "self (#{receiver.class})") : nil)
+        capture(block, ProcSelf.used_by?(block) ? copy(receiver, "self (#{receiver.class})") : nil)
       end
     end
 

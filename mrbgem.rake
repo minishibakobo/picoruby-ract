@@ -1,3 +1,4 @@
+require 'json'
 require_relative 'ract_gem'
 
 MRuby::Gem::Specification.new('picoruby-ract') do |spec|
@@ -22,12 +23,23 @@ MRuby::Gem::Specification.new('picoruby-ract') do |spec|
     spec.add_dependency name, gemdir: "#{MRUBY_ROOT}/mrbgems/picoruby-mruby/lib/mruby/mrbgems/#{name}"
   end
 
-  # Ract uses these inside Ractors too. Their C keeps nothing of a VM in static variables.
-  spec.build_settings do
-    %w[mruby-binding mruby-proc-binding mruby-objectspace-finalizer mruby-objectspace-weakmap].each do |name|
-      gem = build.gems[name]
-      def gem.ractor_safe? = true
-    end
+  # Ract uses these inside Ractors too. Their C keeps nothing of a VM in static variables. Which gems a Ractor has is a
+  # setting of picoruby-ractor, and it takes it from the build config alone; what it took is in the list that it writes.
+  in_ractors = %w[mruby-binding mruby-proc-binding mruby-objectspace-finalizer mruby-objectspace-weakmap]
+  list = "#{build.build_dir}/ractor_capabilities.json"
+  file "#{build_dir}/gem_init.c" => "#{build_dir}/in_ractors"
+  file "#{build_dir}/in_ractors" => [list, __FILE__] do |t|
+    features = JSON.parse(File.read(list))['features']
+    missing = in_ractors.reject { |name| features[name.delete_prefix('mruby-').tr('-', '_')] }
+    raise <<~TEXT unless missing.empty?
+      picoruby-ract: Ract needs #{missing.join(', ')} inside Ractors too. Say so where the build config names picoruby-ractor:
+        conf.gem(gemdir: "/path/to/picoruby-ractor/gems/picoruby-ractor") do |g|
+          g.ractor gems: %w[#{in_ractors.join(' ')}]
+        end
+    TEXT
+
+    mkdir_p build_dir
+    touch t.name
   end
 
   # Ract's own files as they are, in the order in which ract.rb requires them, between what they need and what opens them

@@ -18,7 +18,9 @@ MRuby::Build.new(ENV.fetch('RACT_TARGET', 'ract')) do |conf|
 
   %w[mruby-posix minimum core stdlib].each { |name| conf.gembox name }
 
-  conf.gem gemdir: "#{ractor}/gems/picoruby-ractor"
+  conf.gem(gemdir: "#{ractor}/gems/picoruby-ractor") do |g|
+    g.ractor gems: %w[mruby-binding mruby-proc-binding mruby-objectspace-finalizer mruby-objectspace-weakmap]
+  end
   conf.gem gemdir: here
 
   conf.gem core: 'picoruby-picotest' # for the tests
