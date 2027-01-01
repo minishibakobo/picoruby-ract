@@ -16,6 +16,7 @@ Your program
   picoruby-ract-global       comes in with require 'ract/global' (gems/)
     (the ract gem)             its ract/global.rb
   picoruby-proc-self         Proc#uses_self? (gems/). A gem of its own that knows nothing of Ract
+  picoruby-ract-process      only on boards: the two methods of Process that Ract calls (gems/)
 picoruby-ractor              Ractor. It has nothing that is only there for Ract
 ```
 
@@ -45,6 +46,8 @@ The files and their order are read from `ract.rb`, so Ract has to be there when 
 **Why `Proc#uses_self?` is a gem of its own.** It needs C code that reads bytecode, and it is useful without Ract. When you move to an mruby with new or changed instructions, check the list of instructions that touch `self` (the `switch` in `uses_self.c`).
 
 **Why `ract/global` is a gem of its own.** The Ruby code of a gem in PicoRuby all comes in at once. The `include` into `Object` has to wait for `require 'ract/global'`, so it is separate.
+
+**Why boards have a Process of their own.** Ract calls `Process.pid` and `Process.clock_gettime`. mruby-process is for systems that have processes and does not build for a board. `picoruby-ract-process` has just these two, and takes the clock of picoruby-ractor.
 
 **Why `ractor_safe?` is set from outside.** Ract also uses `Binding`, finalizers and `ObjectSpace::WeakKeyMap` inside Ractors. picoruby-ractor puts only gems that were checked into Ractors. For the four gems that `build_settings` in `mrbgem.rake` marks, we checked in the source that they have no `static` variables that change. Check again when you move to another PicoRuby. Once they are in `safe_gems` of picoruby-ractor, these marks are not needed.
 
