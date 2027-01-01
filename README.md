@@ -85,10 +85,12 @@ If it prints `[12, 13, 14, 15, 16, 17, 18]`, it works. There are more examples i
 
 ## Add it to your own build
 
-PicoRuby is built with the gems that are listed in a Ruby file, the build config. Add these two lines where the `conf.gem` and `conf.gembox` lines are. This gem downloads Ract, and adds and sets up the other gems it needs, by itself.
+PicoRuby is built with the gems that are listed in a Ruby file, the build config. Add these two where the `conf.gem` and `conf.gembox` lines are. This gem downloads Ract, and adds the other gems it needs, by itself. The four names tell picoruby-ractor which more gems its Ractors have: Ract uses them there. Without them the build stops and says so.
 
 ```ruby
-conf.gem gemdir: "/path/to/picoruby-ractor/gems/picoruby-ractor"
+conf.gem(gemdir: "/path/to/picoruby-ractor/gems/picoruby-ractor") do |g|
+  g.ractor gems: %w[mruby-binding mruby-proc-binding mruby-objectspace-finalizer mruby-objectspace-weakmap]
+end
 conf.gem gemdir: "/path/to/picoruby-ract"
 ```
 
@@ -146,7 +148,6 @@ We also found these differences.
 - Even with `Thread.report_on_exception = false`, exceptions inside a `go` are printed to the standard error output.
 - PicoRuby has no `require 'timeout'`. Use a `timeout:` argument or a `context`.
 - The messages of exceptions from built-in methods may differ (`Integer("ten")`, for example).
-- `require 'ract'` adds `Numeric#real?`, which CRuby has and PicoRuby does not.
 
 ## Development
 
