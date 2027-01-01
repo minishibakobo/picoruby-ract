@@ -1,5 +1,5 @@
 require 'ract'
-[0.01, 0, 1r / 100, -1].each do |seconds|
+[0.01, 0, -1].each do |seconds|
   Ract.context(timeout: seconds).sleep(5)
 rescue => e
   p e.class

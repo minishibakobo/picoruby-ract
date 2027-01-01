@@ -62,7 +62,7 @@ rake asan                                  # after a change to C code
 rake bench                                 # how long go and channels take, and the memory
 ```
 
-With `RACT=/path/to/ract` (a working tree of Ract), `rake compat` also runs the examples in Ract's documents that show their output. In this version, 5 of 53 programs differ, for these reasons.
+With `RACT=/path/to/ract` (a working tree of Ract), `rake compat` also runs the examples in Ract's documents that show their output. In this version, 5 of 74 programs differ, for these reasons.
 
 | Example | Reason |
 |---|---|
