@@ -15,10 +15,16 @@ MRuby::Gem::Specification.new('picoruby-ract') do |spec|
   spec.add_dependency 'picoruby-proc-self', gemdir: "#{dir}/gems/picoruby-proc-self"
   spec.add_dependency 'picoruby-ract-global', gemdir: "#{dir}/gems/picoruby-ract-global"
   # With those that these gems of mruby need in turn: they look for them in mruby's directory, which is not PicoRuby's
-  %w[mruby-array-ext mruby-binding mruby-compar-ext mruby-data mruby-enum-ext mruby-enumerator mruby-eval
-     mruby-exception-ext mruby-exit mruby-fiber mruby-hash-ext mruby-kernel-ext mruby-metaprog mruby-numeric-ext
+  gems = %w[mruby-array-ext mruby-binding mruby-compar-ext mruby-data mruby-enum-ext mruby-enumerator mruby-eval
+     mruby-exception-ext mruby-fiber mruby-hash-ext mruby-kernel-ext mruby-metaprog mruby-numeric-ext
      mruby-object-ext mruby-objectspace-finalizer mruby-objectspace-weakmap mruby-proc-binding mruby-proc-ext
-     mruby-process mruby-random mruby-signal mruby-struct mruby-task-thread mruby-toplevel-ext].each do |name|
+     mruby-random mruby-struct mruby-task-thread mruby-toplevel-ext]
+  if build.posix?
+    gems += %w[mruby-exit mruby-process mruby-signal]
+  else # a board has no processes and no signals, and its `exit` is that of picoruby-machine
+    spec.add_dependency 'picoruby-ract-process', gemdir: "#{dir}/gems/picoruby-ract-process"
+  end
+  gems.each do |name|
     spec.add_dependency name, gemdir: "#{MRUBY_ROOT}/mrbgems/picoruby-mruby/lib/mruby/mrbgems/#{name}"
   end
 
