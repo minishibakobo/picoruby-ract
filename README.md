@@ -41,7 +41,7 @@ Both start at once and return a `Ract::Task`, whose `value` waits for the result
 
 The program above behaves the same on CRuby 4.1 with the ract gem installed.
 
-**This is a prototype.** There are no versioned releases, and the way you use it may change. What this page says was checked with ract 1.1.0 and PicoRuby `bfe79ff` on Linux (x86_64).
+**This is a prototype.** There are no versioned releases, and the way you use it may change. What this page says was checked with ract 1.1.0 and PicoRuby `bfe79ff` on Linux (x86_64). On macOS we ran the tests and the examples; the numbers on this page are from Linux.
 
 ## What it is good for
 
@@ -62,12 +62,13 @@ In these cases, something else fits better.
 | Platform | What we checked |
 |---|---|
 | Linux (x86_64) | All tests pass |
-| macOS, wasm, ESP32 and others | Not tried |
+| macOS (Apple silicon) | All tests pass on 27.3, also under AddressSanitizer and UndefinedBehaviorSanitizer. The 20 programs that we compare with CRuby 4.1.0 print the same |
+| wasm, ESP32 and others | Not tried |
 | The PicoRuby that runs on mruby/c (FemtoRuby) | **Not supported**, because [picoruby-ractor](https://github.com/minishibakobo/picoruby-ractor), which this gem is built on, does not support it. This is future work |
 
 ## Try it
 
-You need Git, CRuby (we used 3.3) and GCC to build (on Ubuntu, `git ruby rake gcc make`). Put this repository, picoruby-ractor and PicoRuby side by side, and build. Ract is downloaded during the build.
+You need Git, CRuby (we used 3.3 on Linux and 4.1 on macOS) and a C compiler to build (on Ubuntu, `git ruby rake gcc make`; on macOS, the Xcode command line tools). Put this repository, picoruby-ractor and PicoRuby side by side, and build. Ract is downloaded during the build.
 
 ```sh
 git clone https://github.com/minishibakobo/picoruby-ract
