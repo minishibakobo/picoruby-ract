@@ -28,7 +28,9 @@ module Ract
       def synchronize = yield
     end
 
-    def self.new = Ractor.main? ? ::Mutex.new : Alone.new
+    # Looked up by its name, and only where it is used: a constant that the code names goes over to the Ractors, and
+    # with Mutex come Task and Task::Queue, 32 KB on a board.
+    def self.new = Ractor.main? ? ::Object.const_get(:Mutex).new : Alone.new
   end
 
   private_constant :Thread, :Mutex

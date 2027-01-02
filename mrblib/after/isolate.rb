@@ -21,7 +21,7 @@ module Ract
     def swap(...)
       return super unless Ractor.main?
 
-      task = ::Task.current
+      task = ::Object.const_get(:Task).current # not by naming it, for the reason at Ract::Mutex
       usual = task.priority
       begin
         task.priority = 0
