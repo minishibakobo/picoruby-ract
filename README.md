@@ -41,11 +41,11 @@ Both start at once and return a `Ract::Task`, whose `value` waits for the result
 
 The program above behaves the same on CRuby 4.1 with the ract gem installed.
 
-**This is a prototype.** There are no versioned releases, and the way you use it may change. What this page says was checked with ract 1.1.0 and PicoRuby `bfe79ff` on Linux (x86_64). On macOS we ran the tests and the examples; the numbers on this page are from Linux.
+**This is a prototype.** There are no versioned releases, and the way you use it may change. What this page says was checked with ract 1.1.0 and PicoRuby `bfe79ff` on Linux (x86_64). What we checked elsewhere is under [Where it runs](#where-it-runs).
 
 ## What it is good for
 
-- **Summing up many files at once, such as a CSV file for each shop or a log for each day.** It fits jobs that take tens of milliseconds or more each, when you have many of them.
+- **Summing up many files at once, such as a CSV file for each shop or a log for each day.** It fits when you have many jobs and each of them has much to compute, because starting a `go` takes time too.
 - **Using results as they come.** For example, you convert many images and save each one as soon as it is done.
 - **Timeouts and cancellation.** With `select` and `context` you can write things like "answer with whatever has arrived in 5 seconds".
 
@@ -53,7 +53,7 @@ In these cases, something else fits better.
 
 | Situation | What fits |
 |---|---|
-| Thousands of jobs that take a few milliseconds each | Put them into bundles of tens of milliseconds, and pass those to `go`. Or use `Ractor` directly |
+| Thousands of small jobs | Put many of them into one bundle, and pass the bundles to `go`. Or use `Ractor` directly |
 | One worker that keeps running and receives messages all the time (a WebSocket connection, for example) | Use `Ractor` directly. A channel is slower, because each message passes through one more worker in between |
 | Only waiting for an API or a database | `async def`, or the `Task` that PicoRuby already has |
 
@@ -62,8 +62,9 @@ In these cases, something else fits better.
 | Platform | What we checked |
 |---|---|
 | Linux (x86_64) | All tests pass |
-| macOS (Apple silicon) | All tests pass on 27.3, also under AddressSanitizer and UndefinedBehaviorSanitizer. The 20 programs that we compare with CRuby 4.1.0 print the same |
-| wasm, ESP32 and others | Not tried |
+| macOS (Apple silicon) | All tests passed on 27.3, also under AddressSanitizer and UndefinedBehaviorSanitizer, and the programs that we compare with CRuby 4.1.0 printed the same. That was `5cbf2dd`, an older version of this gem |
+| Boards, such as the RP2350 | The gem has [what a board needs](docs/design.md#the-reasons-for-each-part) in place of processes and signals. Whether programs run on a real board is not confirmed |
+| wasm | Not tried |
 | The PicoRuby that runs on mruby/c (FemtoRuby) | **Not supported**, because [picoruby-ractor](https://github.com/minishibakobo/picoruby-ractor), which this gem is built on, does not support it. This is future work |
 
 ## Try it
@@ -141,7 +142,7 @@ These are the same as for Ract on CRuby.
 
 We also found these differences.
 
-- **Starting a `go` in the main program takes about 10 ms each time.** Started inside a `go`, it takes about 0.1 ms. (These are rough numbers from a machine with 4 cores.) To start dozens of them, start them inside one `go`.
+- **Starting a `go` in the main program is slow.** Started inside a `go`, it is much faster. To start dozens of them, start them inside one `go`. `rake bench` shows both on your machine.
 - In an `async def`, reading the output of a command (`` `cmd` ``, `IO.popen`) or a pipe does not overlap with other waits. Other Threads stop too while it reads. HTTP, `system` and `sleep` do overlap.
 - Some signals cannot be handled with `trap`. For example, `TERM` ends the program even with `trap('TERM')`. `INT` (Ctrl+C) can be handled.
 - If the program ends while an `async def` is still running, the message of an exception, `thread killed`, goes to the standard error output. The program ends in the same way.

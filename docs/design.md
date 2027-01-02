@@ -26,7 +26,7 @@ Ract is written almost entirely with what the Ractors of CRuby 4.1 offer: `Racto
 
 ## What we hold to
 
-1. **We do not keep Ract here, and we do not change it.** `mrbgem.rake` reads the order of the files from `ract.rb`, and compiles them as they are between `mrblib/before/` and `mrblib/after/`. What has to be different on PicoRuby is written here from scratch, in a module that goes in front of Ract's.
+1. **We do not keep Ract here, and we do not change it.** `mrbgem.rake` reads the order of the files from `ract.rb`, and compiles them as they are between `mrblib/before/` (for a board, `mrblib/board/` too) and `mrblib/after/`. What has to be different on PicoRuby is written here from scratch, in a module that goes in front of Ract's.
 2. **Programs that do not use Ract are not affected.** The gem has `lazy_init`, so nothing is initialized before `require 'ract'`. `require 'ract'` adds nothing to a class outside of Ract, and replaces nothing there: `test/outside_test.rb` compares all of them before and after. `require 'ract/global'` is the exception, because that is what Ract has it for.
 3. **You write the same code as for Ract on CRuby.** The README lists the differences that are left.
 4. **PicoRuby, mruby and picoruby-ractor stay as they are.** We patch nothing, put no header or function of our own in the place of theirs, and do not write into the settings of their gems. What we use is in their public headers, their documents and their Ruby methods. `test/untouched.rb` checks a build for it.
@@ -69,7 +69,7 @@ rake asan                                  # after a change to C code
 rake bench                                 # how long go and channels take, and the memory
 ```
 
-With `RACT=/path/to/ract` (a working tree of Ract), `rake compat` also runs the examples in Ract's documents that show their output. In this version, 5 of 74 programs differ, for these reasons.
+With `RACT=/path/to/ract` (a working tree of Ract), `rake compat` also runs the examples in Ract's documents that show their output. These are the ones that differ, and why.
 
 | Example | Reason |
 |---|---|
