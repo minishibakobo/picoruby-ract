@@ -20,10 +20,11 @@ MRuby::Gem::Specification.new('picoruby-ract') do |spec|
      mruby-exception-ext mruby-fiber mruby-hash-ext mruby-kernel-ext mruby-metaprog mruby-numeric-ext
      mruby-object-ext mruby-objectspace-finalizer mruby-objectspace-weakmap mruby-proc-binding mruby-proc-ext
      mruby-random mruby-struct mruby-task-thread mruby-toplevel-ext]
-  if build.posix?
+  board = !build.posix?
+  unless board
     gems += %w[mruby-exit mruby-process mruby-signal]
   else # a board has no processes and no signals, and its `exit` is that of picoruby-machine
-    spec.add_dependency 'picoruby-ract-process', gemdir: "#{dir}/gems/picoruby-ract-process"
+    spec.add_dependency 'picoruby-ract-clock', gemdir: "#{dir}/gems/picoruby-ract-clock"
   end
   gems.each do |name|
     spec.add_dependency name, gemdir: "#{MRUBY_ROOT}/mrbgems/picoruby-mruby/lib/mruby/mrbgems/#{name}"
@@ -51,7 +52,7 @@ MRuby::Gem::Specification.new('picoruby-ract') do |spec|
   # Ract's own files as they are, in the order in which ract.rb requires them, between what they need and what opens them
   ract = RactGem.lib(build.gem_clone_dir)
   names = File.read("#{ract}/ract.rb").scan(/^require '(ract\/[^']+)'$/).flatten << 'ract'
-  spec.rbfiles = [*Dir["#{dir}/mrblib/before/*.rb"].sort, *names.map { |name| "#{ract}/#{name}.rb" }, *Dir["#{dir}/mrblib/after/*.rb"].sort]
+  spec.rbfiles = [*Dir["#{dir}/mrblib/{before#{",board" if board}}/*.rb"].sort, *names.map { |name| "#{ract}/#{name}.rb" }, *Dir["#{dir}/mrblib/after/*.rb"].sort]
   # `require 'ract'` puts them all in at once, so each `require` in them has nothing left to do
   spec.lazy_init = true
   spec.require_name = 'ract'

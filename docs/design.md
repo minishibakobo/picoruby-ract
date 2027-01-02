@@ -11,12 +11,13 @@ Your program
   picoruby-ract              comes in with require 'ract'
     (the ract gem)             Ract itself, downloaded by the build, not a character changed
     mrblib/before/thread.rb    what stands in for Thread and Mutex inside a Ractor
+    mrblib/board/process.rb    what stands in for Process, only on boards
     mrblib/after/isolate.rb    does three things of Ract's Isolate in another way
     mrblib/after/context.rb    checks a timeout without Numeric#real?
   picoruby-ract-global       comes in with require 'ract/global' (gems/)
     (the ract gem)             its ract/global.rb
   picoruby-proc-self         ProcSelf.used_by? (gems/). A gem of its own that knows nothing of Ract
-  picoruby-ract-process      only on boards: the two methods of Process that Ract calls (gems/)
+  picoruby-ract-clock        RactClock.now, only on boards (gems/)
 picoruby-ractor              Ractor. It has nothing that is only there for Ract
 ```
 
@@ -52,7 +53,7 @@ The files and their order are read from `ract.rb`, so Ract has to be there when 
 
 **Why the build config names four gems.** Ract also uses `Binding`, finalizers and `ObjectSpace::WeakKeyMap` inside Ractors. picoruby-ractor puts only gems that were checked into Ractors, and takes others from the build config: `g.ractor gems:`. Our `mrbgem.rake` can not do it for the user: when it runs, picoruby-ractor has read its settings already. So it looks into `ractor_capabilities.json`, the list that picoruby-ractor writes, and stops the build where one is missing. For the four, we checked in the source that they have no `static` variables that change. Check again when you move to another PicoRuby. Once they are in `safe_gems` of picoruby-ractor, nobody has to name them, and the check passes as it is.
 
-**Why boards have a Process of their own.** Ract calls `Process.pid` and `Process.clock_gettime`. mruby-process is for systems that have processes and does not build for a board. `picoruby-ract-process` has just these two, and takes the clock of picoruby-ractor.
+**Why boards have a Process inside Ract.** Ract calls `Process.pid` and `Process.clock_gettime`. mruby-process is for systems that have processes, and does not build for a board. So there `mrblib/board/process.rb` has just these two, inside `module Ract` like the stand-ins for Thread and Mutex, and the program still has no `Process`. The clock is that of picoruby-ractor, from its `ractor_hal.h`. It needs C, as the Ractors have no clock of `Machine`, and that of `Time` can be set.
 
 ## After a change
 

@@ -18,7 +18,7 @@ list = 'git status --porcelain --untracked-files=no --ignore-submodules=none'
 wrong = out('sh', '-c', "cd '#{pico}' && #{list} && git submodule foreach --quiet --recursive '#{list}'").lines.map { |l| "changed: #{l.strip}" }
 
 objects = Dir["#{build}/**/*.o"]
-mine, rest = objects.partition { |file| file =~ %r{/picoruby-(ract|ract-global|ract-process|proc-self)/} }
+mine, rest = objects.partition { |file| file =~ %r{/picoruby-(ract|ract-global|ract-clock|proc-self)/} }
 abort "no objects of these gems in #{build}" if mine.empty?
 symbols = ->(file) { out('nm', '-g', file).lines.map(&:split).select { |w| w[-2] =~ /\A[TDBRSVW]\z/ }.map(&:last) }
 owner = rest.each_with_object({}) { |file, all| symbols[file].each { |name| all[name] = file } }
